@@ -1,0 +1,25 @@
+Step 1 : mysql to posgress
+Step 2 : create master (posgress ko container mai hi daalna)
+Step 3: make a script that randomly updated the master
+Step 4: make read replicas
+Step 5: monitor how well the update is taking place from master to slave
+initially naya read replica banaya toh kitna time lag raha hai
+Set up evrything using pg bounse
+
+Humko notification aana chahiye if read replicas mai nai gaya that is more imp than ho gaya uska notification mile.
+Filhal 2 read replicas banau
+
+host - 69.62.79.197
+port - 3306
+user - pulse_staging_readonly
+password - password
+database - pulse_29_dec_2025
+
+sudo systemctl stop postgresql
+
+docker compose build migrator 
+docker compose run --rm migrator
+
+
+docker compose  scale postgres-master=1 postgres-replica=2 pgbouncer=1
+docker compose logs -f
