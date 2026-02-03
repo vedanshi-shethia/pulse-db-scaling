@@ -7,7 +7,7 @@
         POSTGRES_PASSWORD: password
         POSTGRES_DB: mydatabase
       volumes:
-        - ./setup-master.sh:/docker-entrypoint-initdb.d/setup-master.sh
+        - ./postgress/setup-master.sh:/docker-entrypoint-initdb.d/setup-master.sh
       ports:
         - "5432:5432"
       command: >
