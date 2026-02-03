@@ -1,0 +1,72 @@
+  services:
+    postgres-master:
+      image: postgres:16-alpine
+      container_name: postgres_master
+      environment:
+        POSTGRES_USER: user
+        POSTGRES_PASSWORD: password
+        POSTGRES_DB: mydatabase
+      volumes:
+        - ./setup-master.sh:/docker-entrypoint-initdb.d/setup-master.sh
+      ports:
+        - "5432:5432"
+      command: >
+        postgres
+        -c wal_level=replica
+        -c max_wal_senders=10
+        -c max_replication_slots=10
+        -c hot_standby=on
+      networks:
+        - db_network
+
+    postgres-replica:
+      image: postgres:16-alpine
+      depends_on:
+        - postgres-master
+      environment:
+        - PGPASSWORD=replicapass
+      # We use $(hostname) to ensure every replica gets its own slot on the master
+      entrypoint: |
+        bash -c "
+        SLOT_NAME=slot_$(hostname | tr '-' '_')
+        rm -rf /var/lib/postgresql/data/*
+        until pg_basebackup -h postgres-master -D /var/lib/postgresql/data -U replication_user -vP -R --slot=$$SLOT_NAME --create-slot; do
+          echo 'Waiting for master...'
+          sleep 1
+        done
+        exec docker-entrypoint.sh postgres
+        "
+      networks:
+        db_network:
+          aliases:
+            - replica-pool
+
+
+    pgbouncer:
+      image: edoburu/pgbouncer
+      container_name: pgbouncer_service
+      volumes:
+        - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini
+        - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt
+      ports:
+        - "6432:5432"
+      depends_on:
+        - postgres-master
+        - postgres-replica
+      networks:
+        - db_network
+        
+    migrator:
+      build: .
+      container_name: python_migrator
+      environment:
+        MYSQL_URL: "${MYSQL_USER}:${MYSQL_PASS}@${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DB}?connect_timeout=60"
+        PG_URL: "user:password@pgbouncer:5432/master_db"
+      depends_on:
+        - postgres-master
+      networks:
+        - db_network
+
+  networks:
+    db_network:
+      driver: bridge
